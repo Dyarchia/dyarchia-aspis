@@ -152,7 +152,7 @@ function Overview({
                     />
                 ))}
                 {!status ? (
-                    <Card title="On this computer" className="col-span-4" meta={<span className="[font:var(--text-data)]">{library.path}</span>}>
+                    <Card title="On this computer" className="col-span-4" meta={<code className="[font:var(--text-data)]">{library.path}</code>}>
                         <p className="m-0 text-[var(--ink-muted)]">
                             Pieces are saved here as you build them. Publish to GitHub to keep them in a repository of yours; they move into it as changes for
                             your first pull request.
