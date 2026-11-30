@@ -58,6 +58,24 @@ test("a + on a project opens a real console in its folder, which outlives leavin
     await expect.poll(async () => ((await (await page.request.get(`${api}/terminals`, { headers })).json()) as unknown[]).length).toBe(1);
 });
 
+/*
+ * The grid is sized to the pane it is drawn in: its last row and column end inside the pane, so a TUI's status line
+ * on the bottom row is never cut off.
+ */
+test("the terminal grid fits inside its pane", async ({ page }) => {
+    await openProjects(page);
+    await sidebar(page).getByRole("button", { name: "New session in acme-crm" }).click({ force: true });
+    const screen = page.locator(".aspis-terminal .xterm-screen");
+    await expect(screen).toBeVisible();
+    for (const size of [{ width: 1440, height: 900 }, { width: 1180, height: 720 }]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(200);
+        const [grid, pane] = await Promise.all([screen.boundingBox(), page.locator(".aspis-terminal").boundingBox()]);
+        expect(grid!.y + grid!.height).toBeLessThanOrEqual(pane!.y + pane!.height);
+        expect(grid!.x + grid!.width).toBeLessThanOrEqual(pane!.x + pane!.width);
+    }
+});
+
 test("Settings offers the consoles this machine has", async ({ page }) => {
     await openProjects(page);
     await page.keyboard.press("s");

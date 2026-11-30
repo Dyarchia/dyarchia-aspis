@@ -13,7 +13,8 @@ const RepoStatus = z.object({
     changes: z.array(z.object({ path: z.string(), status: z.enum(["added", "modified", "deleted"]) })),
     pr: PullRequest.nullable(),
 });
-const LibraryState = z.object({ repo: z.string().nullable(), status: RepoStatus.nullable() });
+const LibraryState = z.object({ repo: z.string().nullable(), path: z.string(), status: RepoStatus.nullable() });
+const Connected = LibraryState.extend({ moved: z.number() });
 const RepoList = z.object({ login: z.string().nullable(), repos: z.array(z.string()), error: z.string().nullable() });
 export type LibraryState = z.infer<typeof LibraryState>;
 export type RepoList = z.infer<typeof RepoList>;
@@ -21,7 +22,10 @@ export type PullRequest = z.infer<typeof PullRequest>;
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
-/* The library repository: where it is, what changed, and the publish cycle (feature branch, pull request, sync). */
+/*
+ * The library: a folder on this computer until a GitHub repository is chosen, then that repository, with what
+ * changed and the publish cycle (feature branch, pull request, sync).
+ */
 export function useLibrary({ conn, changes }: ServerState) {
     const toast = useToast();
     const [state, setState] = useState<LibraryState>();
@@ -31,7 +35,7 @@ export function useLibrary({ conn, changes }: ServerState) {
     const reload = useCallback(async () => {
         if (!conn) return;
         const next = await request(conn, "/library", LibraryState);
-        const listed = next.status ? await request(conn, "/library/files", z.array(z.string())) : [];
+        const listed = await request(conn, "/library/files", z.array(z.string()));
         setState(next);
         setFiles(listed);
     }, [conn]);
@@ -67,7 +71,11 @@ export function useLibrary({ conn, changes }: ServerState) {
         busy,
         reload,
         repos: () => api("/library/repos", RepoList),
-        connect: (repo: string) => act(() => api("/library/connect", LibraryState, json("POST", { repo })), () => `Library ${repo} is ready`),
+        connect: (repo: string) =>
+            act(
+                () => api("/library/connect", Connected, json("POST", { repo })),
+                ({ moved }) => `Publishing to ${repo}${moved ? `, with the ${moved === 1 ? "file" : `${moved} files`} built on this computer` : ""}`,
+            ),
         disconnect: () => act(() => api("/library", LibraryState, { method: "DELETE" })),
         read: (path: string) => api(`/library/file?path=${encodeURIComponent(path)}`, z.object({ path: z.string(), text: z.string() })).then((file) => file.text),
         write: (path: string, text: string) => act(() => api("/library/file", z.null(), json("PUT", { path, text }))),

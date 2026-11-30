@@ -2,7 +2,6 @@ import { AppShell, type Command, CommandPalette, IconButton, type NavEntry, Stat
 import type { Theme } from "@dyarchia/core";
 import { type KindId, kindIds, kinds } from "@dyarchia/library";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RepoMenu } from "./RepoMenu.tsx";
 import { readHint, writeHint } from "./hints.ts";
 import { useLibrary } from "./use-library.ts";
 import { useProjects } from "./use-projects.ts";
@@ -50,7 +49,6 @@ function Workspace() {
     const [tutorial, setTutorial] = useState(readHint("build.tutorial") !== "off");
     const library = useLibrary(server);
     const [selection, setSelection] = useState<Selection>();
-    const [menuOpened, setMenuOpened] = useState(0);
     const [creating, setCreating] = useState<KindId>();
     const [tree, setTree] = useState(readHint("build.tree") !== "closed");
     const [folders, setFolders] = useState(() => new Set((readHint("build.folders") ?? "skills").split(",").filter((id): id is KindId => kindIds.includes(id as KindId))));
@@ -152,7 +150,7 @@ function Workspace() {
         }),
     });
     const entries: NavEntry<View>[] = views.map((entry) =>
-        entry.id === "projects" ? projectEntry(entry) : entry.id === "build" && library.status
+        entry.id === "projects" ? projectEntry(entry) : entry.id === "build" && library.loaded
             ? {
                   ...entry,
                   open: tree,
@@ -201,22 +199,20 @@ function Workspace() {
                 nav={entries}
                 active={view}
                 onNavigate={(next) => (next === "build" ? select(undefined) : go(next))}
-                brand={{
-                    name: "Dyarchia Aspis",
-                    detail: library.repo ?? "No repository",
-                    label: "Library repository",
-                    menu: <RepoMenu library={library} opened={menuOpened} />,
-                    onOpen: () => setMenuOpened((count) => count + 1),
-                }}
+                brand="Dyarchia Aspis"
                 state={server.error ? "error" : server.live ? "live" : "connecting"}
                 status={<ServerStatus server={server} />}
                 links={[
                     ...(updates.state.kind === "available" || updates.state.kind === "installing"
                         ? [{ label: updates.state.kind === "installing" ? `Installing ${updates.state.info.version}` : `Install ${updates.state.info.version}`, icon: "upload" as const, onClick: () => void updates.install() }]
                         : []),
-                    { label: "Settings", icon: "settings", hotkey: "S", onClick: () => setSettings(true) },
                 ]}
-                corner={<IconButton icon="theme" label={`Use the ${otherTheme} theme`} hotkey="T" onClick={() => chooseTheme(otherTheme)} />}
+                corner={
+                    <>
+                        <IconButton icon="theme" label={`Use the ${otherTheme} theme`} hotkey="T" onClick={() => chooseTheme(otherTheme)} />
+                        <IconButton icon="settings" label="Settings" hotkey="S" onClick={() => setSettings(true)} />
+                    </>
+                }
             >
                 {view === "home" && <Home />}
                 {view === "kanban" && <Kanban server={server} />}

@@ -27,12 +27,24 @@ async function create(page: Page, singular: string, name: string) {
     await prompt.locator(".aspis-dialog__foot button").last().click();
 }
 
-const repoMenu = (page: Page) => page.locator("#shell-menu");
+const repoMenu = (page: Page) => page.locator(".aspis-menu");
+const localNote = "---\nname: local-note\ndescription: Use this skill when the user asks for a note kept on this computer.\n---\n\nWrite the note.\n";
 
-test("with no repositories yet, New repository creates one under the signed-in login", async ({ page }) => {
+test("pieces are built on this computer before any GitHub repository is chosen", async ({ page }) => {
     await openBuild(page);
-    await expect(sidebar(page).getByRole("button", { name: "Library repository: No repository" })).toBeVisible();
-    await page.getByRole("button", { name: "Set up the library" }).click();
+    await expect(page.getByRole("button", { name: "Publish to GitHub" })).toBeVisible();
+    await expect(page.getByText("On this computer")).toBeVisible();
+    await expect(sidebar(page).getByRole("button", { name: /^Skills/ })).toHaveAttribute("aria-expanded", "true");
+    await page.request.put(`${api}/library/file`, { headers, data: { path: "skills/local-note/SKILL.md", text: localNote } });
+    await page.reload();
+    await live(page);
+    await expect(piece(page, "local-note")).toBeVisible();
+    await expect(piece(page, "local-note")).not.toHaveAccessibleName(/Not published/);
+});
+
+test("Publish to GitHub creates a repository under the login and brings the local pieces into it", async ({ page }) => {
+    await openBuild(page);
+    await page.getByRole("button", { name: "Publish to GitHub" }).click();
     await expect(repoMenu(page).getByText("No repositories yet")).toBeVisible();
     await repoMenu(page).getByRole("button", { name: "New repository" }).click();
     const name = repoMenu(page).getByRole("textbox", { name: "Name of the new repository" });
@@ -40,10 +52,10 @@ test("with no repositories yet, New repository creates one under the signed-in l
     await expect(name).toBeFocused();
     await name.pressSequentially("library");
     await repoMenu(page).getByRole("button", { name: "Create owner/library" }).click();
-    await expect(page.getByText("Library owner/library is ready")).toBeVisible();
-    await expect(sidebar(page).getByRole("button", { name: "Library repository: owner/library" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "New skill" }).first()).toBeVisible();
-    await expect(sidebar(page).getByRole("button", { name: /^Skills/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("Publishing to owner/library, with the file built on this computer")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("button", { name: "owner/library" })).toBeVisible();
+    await expect(piece(page, "local-note")).toHaveAccessibleName(/Not published/);
+    await expect(page.getByRole("button", { name: /^Publish 1$/ })).toBeVisible();
 });
 
 test("a skill made in the guide is the file in code, the code drives the form back, and every change saves itself", async ({ page }) => {
@@ -74,7 +86,7 @@ test("a skill made in the guide is the file in code, the code drives the form ba
     await expect(field(page, "Name")).toHaveValue("apex-reviewer");
     await expect(page.getByText("The command will be /apex-reviewer, not /apex-review")).toBeVisible();
     await expect(piece(page, "apex-review")).toHaveAccessibleName(/Not published/);
-    await expect(page.getByRole("button", { name: /^Publish 1$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Publish 2$/ })).toBeVisible();
 
     const stored = async () => (await (await page.request.get(`${api}/library/file?path=skills/apex-review/SKILL.md`, { headers })).json()).text as string;
     await expect.poll(stored).toContain("name: apex-reviewer");
@@ -91,13 +103,13 @@ test("publishing opens a pull request to develop and later publishes join it", a
     await expect(page.getByRole("button", { name: "Update pull request" })).toBeDisabled();
 });
 
-test("None sets the library aside and picking it again finds the work as it was left", async ({ page }) => {
+test("This computer only sets the repository aside and picking it again finds the work as it was left", async ({ page }) => {
     await openBuild(page);
-    await sidebar(page).getByRole("button", { name: "Library repository: owner/library" }).click();
-    await repoMenu(page).getByRole("button", { name: "None" }).click();
-    await expect(page.getByText("Choose or create the repository that holds your library")).toBeVisible();
-    await expect(sidebar(page).getByRole("button", { name: /^Skills/ })).toHaveCount(0);
-    await sidebar(page).getByRole("button", { name: /^Library repository/ }).click();
+    await page.getByRole("main").getByRole("button", { name: "owner/library" }).click();
+    await repoMenu(page).getByRole("button", { name: "This computer only" }).click();
+    await expect(page.getByRole("button", { name: "Publish to GitHub" })).toBeVisible();
+    await expect(piece(page, "apex-review")).toHaveCount(0);
+    await page.getByRole("button", { name: "Publish to GitHub" }).click();
     await repoMenu(page).getByRole("button", { name: "owner/library" }).click();
     await expect(piece(page, "apex-review")).toBeVisible();
     await expect(page.getByRole("link", { name: /Pull request open/ })).toBeVisible();
