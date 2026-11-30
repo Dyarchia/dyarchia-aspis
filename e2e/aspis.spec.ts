@@ -67,7 +67,8 @@ for (const view of views) {
             await open(page, theme);
             await page.keyboard.press(view.key);
             await page.mouse.move(0, 0);
-            await expect(page).toHaveScreenshot(`${view.name}-${theme}.png`, { style: ".aspis-card__meta code { visibility: hidden }" });
+            await page.addStyleTag({ content: ".aspis-card__meta code { visibility: hidden }" });
+            await expect(page).toHaveScreenshot(`${view.name}-${theme}.png`);
             await accessible(page);
         });
     }
