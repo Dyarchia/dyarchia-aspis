@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeGh } from "./fake-gh.ts";
-import { type Exec, LibraryRepo, listRepos } from "./repo.ts";
+import { type Exec, LibraryFolder, LibraryRepo, listRepos } from "./repo.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -113,4 +113,23 @@ test("nothing outside the piece folders can be read or written", async () => {
     expect(() => repo.read("../outside.txt")).toThrow("outside the library");
     expect(() => repo.write(".git/config", "x")).toThrow("outside the library");
     await expect(repo.publish("Nothing")).rejects.toThrow("nothing to publish");
+});
+
+test("a folder on this computer builds pieces without git, and a repository adopts them without overwriting its own", async () => {
+    const local = new LibraryFolder(join(dir, "_local"));
+    expect(local.files()).toEqual([]);
+    local.write("skills/apex-review/SKILL.md", "local review\n");
+    local.write("agents/triage.md", "local triage\n");
+    expect(local.files()).toEqual(["agents/triage.md", "skills/apex-review/SKILL.md"]);
+    expect(existsSync(join(local.path, ".git"))).toBe(false);
+
+    onGitHub();
+    const repo = library();
+    await repo.connect("owner/mantinea");
+    repo.write("agents/triage.md", "repository triage\n");
+    expect(repo.adopt(local)).toBe(1);
+    expect(repo.read("skills/apex-review/SKILL.md")).toBe("local review\n");
+    expect(repo.read("agents/triage.md")).toBe("repository triage\n");
+    expect(local.files()).toEqual(["agents/triage.md"]);
+    expect((await repo.status()).changes.map((change) => change.path)).toContain("skills/apex-review/SKILL.md");
 });

@@ -1299,36 +1299,28 @@ a {
 .aspis-shell__brand {
     display: flex;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
     width: calc(100% + 2 * var(--space-2));
     height: var(--size-header);
     margin: 0 calc(-1 * var(--space-2)) var(--space-2);
     padding: 0 var(--space-2) 0 var(--space-4);
-    border: 0;
-    background: none;
     box-shadow: inset 0 -1px 0 var(--hairline), inset -1px 0 0 var(--hairline);
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--aspis-fast) ease;
 }
 
-.aspis-shell__name,
-.aspis-shell__detail {
-    display: block;
+.aspis-shell__name {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
+    font: var(--text-heading);
+    color: var(--ink);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.aspis-shell__name {
-    font: var(--text-heading);
-    color: var(--ink);
-}
-
-.aspis-shell__detail {
-    font: var(--text-caption);
-    color: var(--ink-muted);
+.aspis-shell__corner {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
 }
 
 .aspis-shell__menu,
@@ -1385,14 +1377,6 @@ a {
 
 .aspis-shell__link[aria-current="page"] {
     background: var(--ground-selected);
-}
-
-.aspis-shell__brand:hover {
-    background: var(--ground-hover);
-}
-
-.aspis-shell__brand:focus-visible {
-    outline-offset: -2px;
 }
 
 .aspis-shell__label {
@@ -1467,17 +1451,6 @@ a {
     flex-direction: column;
 }
 
-.aspis-shell__tools {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-}
-
-.aspis-shell__tools > .aspis-shell__menu {
-    flex: 1;
-    min-width: 0;
-}
-
 .aspis-shell__status {
     display: flex;
     align-items: center;
@@ -1485,22 +1458,22 @@ a {
     padding: 0 var(--space-2);
 }
 
-/*
- * A menu floats under what opened it, anchored to it in the top layer: the raised ground, the light edge and the
- * float shadow, a search line as tall as a header, then rows as tall as a control. The list scrolls on its own.
- */
-.aspis-shell__brand {
-    anchor-name: --aspis-brand;
+.aspis-shell__status:empty {
+    min-height: 0;
 }
 
+/*
+ * A menu floats under the button that opened it, end edge on end edge, anchored to it in the top layer: the raised
+ * ground, the light edge and the float shadow, a search line as tall as a header, then rows as tall as a control.
+ * The list scrolls on its own.
+ */
 .aspis-menu {
-    position-anchor: --aspis-brand;
     inset: auto;
     top: anchor(bottom);
-    left: anchor(left);
-    width: calc(var(--aspis-nav-w) + 2 * var(--size-header));
+    right: anchor(right);
+    width: min(360px, calc(100vw - 2 * var(--space-4)));
     max-height: min(480px, calc(100vh - 2 * var(--size-header)));
-    margin: var(--space-1) 0 0 var(--space-2);
+    margin: var(--space-1) 0 0;
     padding: 0;
     border: 0;
     border-radius: var(--radius-none);
@@ -1649,12 +1622,17 @@ a {
         justify-content: center;
     }
 
-    .aspis-shell__foot {
-        align-items: center;
+    .aspis-shell__brand {
+        padding: 0;
     }
 
-    .aspis-shell__tools {
-        flex-direction: column;
+    .aspis-shell__name,
+    .aspis-shell__corner > :not(:last-child) {
+        display: none;
+    }
+
+    .aspis-shell__foot {
+        align-items: center;
     }
 
     .aspis-shell__sub,
@@ -2303,18 +2281,24 @@ a {
  * A terminal session fills its pane with the page margin around it, on the ground: the terminal's own background is
  * the ground too, so the cells meet the app with no band of another grey.
  */
+/*
+ * The fit addon sizes the grid from the host's height and takes off only the padding of xterm's own element, so the
+ * inset lives there: padded on the host, border-box would hand it the padding as rows and columns it cannot show.
+ * The viewport spans that padding, so it lets the ground through instead of xterm's default black.
+ */
 .aspis-terminal {
     flex: 1;
     min-height: 0;
-    padding: var(--space-4);
     background: var(--ground);
 }
 
 .aspis-terminal .xterm {
     height: 100%;
+    padding: var(--space-4);
 }
 
-.aspis-terminal .xterm-viewport {
+.aspis-terminal .xterm .xterm-viewport {
+    background-color: transparent;
     scrollbar-width: none;
 }
 

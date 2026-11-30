@@ -6,8 +6,8 @@ const fullName = /^[\w.-]+\/[\w.-]+$/;
 const bareName = /^[\w.-]+$/;
 
 /*
- * The library is chosen here and nowhere else: the repositories the GitHub CLI can see, filtered as you type, the
- * one in use checked, and None to work without one. New repository is always there, with or without repositories to
+ * Where Build publishes, chosen here and nowhere else: the repositories the GitHub CLI can see, filtered as you type,
+ * the one in use checked, and This computer only to keep building without GitHub. New repository is always there, with or without repositories to
  * list and even when the listing fails: it asks for a name, under the signed-in login unless an owner is written,
  * and creates it private. Typing a name that is not listed offers the same. The list is fetched each time the menu
  * opens, so a repository made elsewhere shows up without a restart.
@@ -29,7 +29,7 @@ export function RepoMenu({ library, opened }: { library: Library; opened: number
             .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
     }, [opened]);
 
-    const close = () => document.getElementById("shell-menu")?.hidePopover();
+    const close = () => input.current?.closest<HTMLElement>("[popover]")?.hidePopover();
     const choose = (repo: string | null) => {
         close();
         setQuery("");
@@ -102,8 +102,8 @@ export function RepoMenu({ library, opened }: { library: Library; opened: number
                         New repository
                     </MenuItem>
                 )}
-                <MenuItem icon="close" current={!library.repo} onClick={() => choose(null)}>
-                    None
+                <MenuItem icon="folder" current={!library.repo} onClick={() => choose(null)}>
+                    This computer only
                 </MenuItem>
             </div>
         </>

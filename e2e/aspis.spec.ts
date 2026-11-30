@@ -67,7 +67,7 @@ for (const view of views) {
             await open(page, theme);
             await page.keyboard.press(view.key);
             await page.mouse.move(0, 0);
-            await expect(page).toHaveScreenshot(`${view.name}-${theme}.png`);
+            await expect(page).toHaveScreenshot(`${view.name}-${theme}.png`, { mask: [page.getByText(/_local$/)] });
             await accessible(page);
         });
     }

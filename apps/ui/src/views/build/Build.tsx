@@ -1,6 +1,7 @@
-import { Button, Card, EmptyState, IconButton, Page, Stat, useHotkeys } from "@dyarchia/aspis";
+import { Button, Card, IconButton, MenuButton, Page, Stat, useHotkeys } from "@dyarchia/aspis";
 import { type KindId, kindIds, kinds, pieceAt } from "@dyarchia/library";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { RepoMenu } from "../../RepoMenu.tsx";
 import type { Library } from "../../use-library.ts";
 import { Prompt, type PromptRequest } from "../kanban/Prompt.tsx";
 import { Editor } from "./Editor.tsx";
@@ -11,8 +12,10 @@ const changeLabels = { added: "Added", modified: "Changed", deleted: "Deleted" }
 /*
  * Build has no list of its own: the sidebar holds the library as folders and files. With nothing open it shows the
  * library at a glance, one card per kind and the changes waiting to be published; with a piece open it is that
- * piece's editor. Publishing is the one primary action, at the end of the bar, whatever is open. A piece made with
- * the tutorial on opens in the guide.
+ * piece's editor. Pieces are built on this computer from the start; GitHub only comes in to publish them. The end of
+ * the bar says where they go: on this computer alone it is the one primary action, Publish to GitHub, which opens the
+ * repository menu; with a repository chosen it names it, opens the same menu, and Publish is the primary action. A
+ * piece made with the tutorial on opens in the guide.
  */
 export function Build({
     library,
@@ -31,6 +34,7 @@ export function Build({
 }) {
     const [prompt, setPrompt] = useState<PromptRequest>();
     const [fresh, setFresh] = useState<string>();
+    const [menuOpened, setMenuOpened] = useState(0);
     const pieces = useMemo(() => piecesOf(library.files), [library.files]);
 
     const create = (kind: KindId) => {
@@ -56,26 +60,23 @@ export function Build({
         onCreated();
     }, [creating]);
 
-    useHotkeys({ n: () => library.status && create(selection?.kind ?? "skills") });
+    useHotkeys({ n: () => library.loaded && create(selection?.kind ?? "skills") });
 
     if (!library.loaded) return <Page title="Build">{null}</Page>;
 
-    if (!library.repo || !library.status)
-        return (
-            <Page title="Build">
-                <EmptyState
-                    title="Choose or create the repository that holds your library"
-                    action={
-                        <Button variant="primary" icon="repo" onClick={() => document.getElementById("shell-menu")?.showPopover()}>
-                            Set up the library
-                        </Button>
-                    }
-                />
-            </Page>
-        );
-
-    const pr = library.status.pr;
-    const count = library.status.changes.length;
+    const pr = library.status?.pr;
+    const count = library.status?.changes.length ?? 0;
+    const where = (
+        <MenuButton
+            variant={library.repo ? "quiet" : "primary"}
+            icon="repo"
+            menu={{ label: "Publish to", content: <RepoMenu library={library} opened={menuOpened} /> }}
+            onOpen={() => setMenuOpened((times) => times + 1)}
+            disabled={library.busy}
+        >
+            {library.repo ?? "Publish to GitHub"}
+        </MenuButton>
+    );
     const publish = () =>
         setPrompt({
             title: pr?.state === "OPEN" ? "Add to the open pull request" : "Publish to the library",
@@ -83,8 +84,11 @@ export function Build({
             action: "Publish",
             submit: (message) => void library.publish(message),
         });
-    const actions = (
+    const actions = !library.status ? (
+        where
+    ) : (
         <>
+            {where}
             {pr && pr.state !== "OPEN" && (
                 <Button variant="secondary" disabled={library.busy} onClick={() => void library.sync()}>
                     Back to develop
@@ -133,10 +137,8 @@ function Overview({
     onCreate: (kind: KindId) => void;
     onOpen: (selection: Selection) => void;
 }) {
-    const status = library.status!;
-    const changed = status.changes
-        .map((change) => ({ ...change, at: pieceAt(change.path) }))
-        .filter((change) => change.at !== undefined);
+    const status = library.status;
+    const changed = (status?.changes ?? []).map((change) => ({ ...change, at: pieceAt(change.path) })).filter((change) => change.at !== undefined);
     return (
         <Page title="Build" actions={actions}>
             <div className="grid min-h-0 flex-1 grid-cols-4 grid-rows-[auto_auto_minmax(0,1fr)] gap-4 px-4 pt-2 pb-4">
@@ -149,6 +151,14 @@ function Overview({
                         action={<IconButton icon="plus" label={`New ${kinds[id].singular}`} onClick={() => onCreate(id)} />}
                     />
                 ))}
+                {!status ? (
+                    <Card title="On this computer" className="col-span-4" meta={<span className="[font:var(--text-data)]">{library.path}</span>}>
+                        <p className="m-0 text-[var(--ink-muted)]">
+                            Pieces are saved here as you build them. Publish to GitHub to keep them in a repository of yours; they move into it as changes for
+                            your first pull request.
+                        </p>
+                    </Card>
+                ) : (
                 <Card
                     title="Changes not published"
                     className="col-span-4"
@@ -196,6 +206,7 @@ function Overview({
                         </table>
                     )}
                 </Card>
+                )}
             </div>
         </Page>
     );
