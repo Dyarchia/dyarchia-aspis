@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 export interface Result {
@@ -75,18 +75,89 @@ export async function listRepos(options: { gh?: string[]; exec?: Exec } = {}): P
 }
 
 /*
- * The user's library: a GitHub repository cloned under ~/.dyarchia-aspis/library. Pieces are edited on the working
- * tree. Publishing never touches the base branch: it moves the changes to a feature/ branch, pushes it and opens a
- * pull request to develop for the user to merge. While that pull request is open, later publishes add commits to
- * it; once it is merged, sync() returns to develop and pulls.
+ * A library as plain files: the piece folders under one root, read and written without git, so pieces can be built
+ * on a machine with neither git nor GitHub. Every path is kept inside the root and out of .git.
  */
-export class LibraryRepo {
+export class LibraryFolder {
     readonly path: string;
+
+    constructor(path: string) {
+        this.path = resolve(path);
+    }
+
+    private inside(path: string) {
+        const full = resolve(this.path, path);
+        const rel = relative(this.path, full);
+        if (!rel || rel.startsWith("..") || rel.split(sep)[0] === ".git") throw new LibraryError(`${path} is outside the library`);
+        return full;
+    }
+
+    has(path: string): boolean {
+        return existsSync(this.inside(path));
+    }
+
+    read(path: string): string {
+        const full = this.inside(path);
+        if (!existsSync(full)) throw new LibraryError(`${path} does not exist`);
+        return readFileSync(full, "utf8");
+    }
+
+    write(path: string, text: string): void {
+        const full = this.inside(path);
+        mkdirSync(dirname(full), { recursive: true });
+        writeFileSync(full, text);
+    }
+
+    remove(path: string): void {
+        const full = this.inside(path);
+        rmSync(full, { recursive: true, force: true });
+        const parent = dirname(full);
+        if (parent !== this.path && existsSync(parent) && readdirSync(parent).length === 0 && !folders.some((folder) => join(this.path, folder) === parent)) rmSync(parent, { recursive: true });
+    }
+
+    /* Every file under the piece folders, relative to the library root, with forward slashes. */
+    files(): string[] {
+        const found: string[] = [];
+        const walk = (dir: string) => {
+            for (const entry of readdirSync(dir)) {
+                const full = join(dir, entry);
+                if (statSync(full).isDirectory()) walk(full);
+                else if (entry !== ".gitkeep") found.push(relative(this.path, full).split(sep).join("/"));
+            }
+        };
+        for (const folder of folders) if (existsSync(join(this.path, folder))) walk(join(this.path, folder));
+        return found.sort();
+    }
+
+    /*
+     * Moves the pieces of another folder into this one: each file this one lacks is copied and then removed there,
+     * and a file both have stays where it was, so nothing is overwritten and nothing is lost.
+     */
+    adopt(from: LibraryFolder): number {
+        let moved = 0;
+        for (const file of from.files()) {
+            if (this.has(file)) continue;
+            mkdirSync(dirname(this.inside(file)), { recursive: true });
+            cpSync(from.inside(file), this.inside(file));
+            from.remove(file);
+            moved += 1;
+        }
+        return moved;
+    }
+}
+
+/*
+ * The user's library on GitHub: a repository cloned under ~/.dyarchia-aspis/library. Pieces are edited on the
+ * working tree. Publishing never touches the base branch: it moves the changes to a feature/ branch, pushes it and
+ * opens a pull request to develop for the user to merge. While that pull request is open, later publishes add
+ * commits to it; once it is merged, sync() returns to develop and pulls.
+ */
+export class LibraryRepo extends LibraryFolder {
     private readonly exec: Exec;
     private readonly gh: string[];
 
     constructor(options: LibraryRepoOptions) {
-        this.path = resolve(options.path);
+        super(options.path);
         this.exec = options.exec ?? run;
         this.gh = options.gh ?? ["gh"];
     }
@@ -215,45 +286,5 @@ export class LibraryRepo {
         }
         await this.must(this.git("pull", "--ff-only", "origin", "develop"), "Could not pull develop");
         return this.status();
-    }
-
-    private inside(path: string) {
-        const full = resolve(this.path, path);
-        const rel = relative(this.path, full);
-        if (!rel || rel.startsWith("..") || rel.split(sep)[0] === ".git") throw new LibraryError(`${path} is outside the library`);
-        return full;
-    }
-
-    read(path: string): string {
-        const full = this.inside(path);
-        if (!existsSync(full)) throw new LibraryError(`${path} does not exist`);
-        return readFileSync(full, "utf8");
-    }
-
-    write(path: string, text: string): void {
-        const full = this.inside(path);
-        mkdirSync(dirname(full), { recursive: true });
-        writeFileSync(full, text);
-    }
-
-    remove(path: string): void {
-        const full = this.inside(path);
-        rmSync(full, { recursive: true, force: true });
-        const parent = dirname(full);
-        if (parent !== this.path && existsSync(parent) && readdirSync(parent).length === 0 && !folders.some((folder) => join(this.path, folder) === parent)) rmSync(parent, { recursive: true });
-    }
-
-    /* Every file under the piece folders, relative to the library root, with forward slashes. */
-    files(): string[] {
-        const found: string[] = [];
-        const walk = (dir: string) => {
-            for (const entry of readdirSync(dir)) {
-                const full = join(dir, entry);
-                if (statSync(full).isDirectory()) walk(full);
-                else if (entry !== ".gitkeep") found.push(relative(this.path, full).split(sep).join("/"));
-            }
-        };
-        for (const folder of folders) if (existsSync(join(this.path, folder))) walk(join(this.path, folder));
-        return found.sort();
     }
 }

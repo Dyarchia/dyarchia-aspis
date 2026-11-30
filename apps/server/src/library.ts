@@ -1,7 +1,8 @@
 import { kinds, pieceAt, validate } from "@dyarchia/library";
-import { LibraryError, LibraryRepo, listRepos } from "@dyarchia/library/repo";
+import { LibraryError, LibraryFolder, LibraryRepo, listRepos } from "@dyarchia/library/repo";
 import { KanbanError, type Store, aspisHome } from "@dyarchia/store";
 import { Hono } from "hono";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -34,18 +35,31 @@ async function problems(repo: LibraryRepo): Promise<string[]> {
 }
 
 /*
- * The library is whichever repository the user picked last, kept until they pick another or none. Each one is cloned
- * under ~/.dyarchia-aspis/library/<owner>/<name> and stays there, so switching away never loses unpublished work:
- * picking it again finds it as it was left. ASPIS_LIBRARY moves that root and ASPIS_GH replaces the GitHub CLI, so
+ * Pieces are built in a plain folder on this computer, ~/.dyarchia-aspis/library/_local, until the user picks a
+ * GitHub repository to publish them; no login can start with an underscore, so it never meets a clone. Picking a
+ * repository moves the local pieces into it as unpublished changes. Each repository is cloned under
+ * ~/.dyarchia-aspis/library/<owner>/<name> and stays there, so switching away never loses unpublished work: picking
+ * it again finds it as it was left. ASPIS_LIBRARY moves that root and ASPIS_GH replaces the GitHub CLI, so
  * development and e2e never reach GitHub.
  */
 export function libraryRoutes(store: Store, changed: () => void) {
     const gh = process.env.ASPIS_GH ? (JSON.parse(process.env.ASPIS_GH) as string[]) : undefined;
+    const root = () => process.env.ASPIS_LIBRARY ?? join(aspisHome(), "library");
+    const local = () => new LibraryFolder(join(root(), "_local"));
+    const shown = (path: string) => (path.startsWith(homedir()) ? `~${path.slice(homedir().length)}` : path);
     const repoName = () => store.getSetting("library.repo");
-    const open = (name = repoName()) => {
-        if (!name) throw new KanbanError("Choose a repository first", 409);
+    const clone = (name: string) => {
         const [owner, repo] = name.split("/");
-        return new LibraryRepo({ path: join(process.env.ASPIS_LIBRARY ?? join(aspisHome(), "library"), owner!, repo!), gh });
+        return new LibraryRepo({ path: join(root(), owner!, repo!), gh });
+    };
+    const open = () => {
+        const name = repoName();
+        if (!name) throw new KanbanError("Choose a GitHub repository to publish to first", 409);
+        return clone(name);
+    };
+    const folder = () => {
+        const name = repoName();
+        return name ? clone(name) : local();
     };
     const guard = async <T>(action: () => Promise<T> | T): Promise<T> => {
         try {
@@ -59,36 +73,37 @@ export function libraryRoutes(store: Store, changed: () => void) {
     return new Hono()
         .get("/", async (c) => {
             const name = repoName();
-            if (!name) return c.json({ repo: null, status: null });
-            const repo = open(name);
-            return c.json({ repo: name, status: repo.exists ? await guard(() => repo.status()) : null });
+            if (!name) return c.json({ repo: null, path: shown(local().path), status: null });
+            const repo = clone(name);
+            return c.json({ repo: name, path: shown(repo.path), status: repo.exists ? await guard(() => repo.status()) : null });
         })
         .get("/repos", async (c) => c.json(await guard(() => listRepos({ gh }))))
         .delete("/", (c) => {
             store.deleteSetting("library.repo");
             changed();
-            return c.json({ repo: null, status: null });
+            return c.json({ repo: null, path: shown(local().path), status: null });
         })
         .post("/connect", async (c) => {
             const { repo: name } = Connect.parse(await c.req.json());
-            const repo = open(name);
+            const repo = clone(name);
             await guard(() => repo.connect(name));
+            const moved = repo.adopt(local());
             store.setSetting("library.repo", name);
             changed();
-            return c.json({ repo: name, status: await guard(() => repo.status()) });
+            return c.json({ repo: name, path: shown(repo.path), status: await guard(() => repo.status()), moved });
         })
-        .get("/files", (c) => c.json(open().files()))
+        .get("/files", (c) => c.json(folder().files()))
         .get("/file", async (c) => {
             const path = c.req.query("path") ?? "";
-            return c.json({ path, text: await guard(() => open().read(path)) });
+            return c.json({ path, text: await guard(() => folder().read(path)) });
         })
         .put("/file", async (c) => {
             const { path, text } = FileBody.parse(await c.req.json());
-            await guard(() => open().write(path, text));
+            await guard(() => folder().write(path, text));
             return c.body(null, 204);
         })
         .delete("/file", async (c) => {
-            await guard(() => open().remove(c.req.query("path") ?? ""));
+            await guard(() => folder().remove(c.req.query("path") ?? ""));
             return c.body(null, 204);
         })
         .post("/publish", async (c) => {

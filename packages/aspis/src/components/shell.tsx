@@ -29,18 +29,6 @@ export interface NavEntry<T extends string> {
     onToggle?: () => void;
 }
 
-/*
- * The head of the sidebar names the app and what it works on, and opens a menu of its own: the menu is a native
- * popover, so it closes on Escape or a click outside and sits in the top layer under the head.
- */
-export interface ShellBrand {
-    name: string;
-    detail: string;
-    label: string;
-    menu: ReactNode;
-    onOpen?: () => void;
-}
-
 export interface ShellLink {
     label: string;
     icon: IconName;
@@ -53,11 +41,12 @@ const Sidebar = createContext<{ collapsed: boolean; toggle: () => void }>({ coll
 export const useSidebar = () => useContext(Sidebar);
 
 /*
- * The shell, laid out as shadcn's collapsible sidebar: the app and what it works on at the top, the views under it,
- * and a view that holds things (Build) opens into its folders and their files, each level one indent and one guide
- * line deeper. The server state and the pinned links (Settings) sit at the foot, with a corner for square quiet
- * buttons beside them (the theme). Ctrl B or the button at the start
- * of every page bar hides the sidebar altogether; under 1100px it narrows to icons and the tree closes.
+ * The shell, laid out as shadcn's collapsible sidebar: the app's name at the top with a corner of square quiet
+ * buttons beside it (the theme, Settings), the views under it, and a view that holds things (Build) opens into its
+ * folders and their files, each level one indent and one guide line deeper. The foot holds only what asks for
+ * attention: the server when it is not live and pinned links such as an update waiting to be installed. Ctrl B or
+ * the button at the start of every page bar hides the sidebar altogether; under 1100px it narrows to icons, the tree
+ * closes and the corner keeps its last button.
  */
 export function AppShell<T extends string>({
     nav,
@@ -73,7 +62,7 @@ export function AppShell<T extends string>({
     nav: readonly NavEntry<T>[];
     active: T;
     onNavigate: (id: T) => void;
-    brand: ShellBrand;
+    brand: string;
     status: ReactNode;
     links: readonly ShellLink[];
     corner?: ReactNode;
@@ -106,21 +95,9 @@ export function AppShell<T extends string>({
                     Skip to content
                 </a>
                 <nav className="aspis-shell__nav" aria-label="Primary">
-                    <button type="button" className="aspis-shell__brand" popoverTarget="shell-menu" aria-label={`${brand.label}: ${brand.detail}`}>
-                        <span className="aspis-shell__label">
-                            <span className="aspis-shell__name">{brand.name}</span>
-                            <span className="aspis-shell__detail">{brand.detail}</span>
-                        </span>
-                        <Icon name="next" className="aspis-shell__chevron" />
-                    </button>
-                    <div
-                        id="shell-menu"
-                        className="aspis-menu"
-                        popover="auto"
-                        aria-label={brand.label}
-                        onToggle={(event) => (event.nativeEvent as ToggleEvent).newState === "open" && brand.onOpen?.()}
-                    >
-                        {brand.menu}
+                    <div className="aspis-shell__brand">
+                        <span className="aspis-shell__name">{brand}</span>
+                        {corner && <div className="aspis-shell__corner">{corner}</div>}
                     </div>
                     <ul className="aspis-shell__menu">
                         {nav.map((entry) => (
@@ -164,14 +141,13 @@ export function AppShell<T extends string>({
                     <div className="aspis-shell__status" role="status">
                         {status}
                     </div>
-                    <div className="aspis-shell__tools">
+                    {links.length > 0 && (
                         <ul className="aspis-shell__menu">
                             {links.map((entry) => (
                                 <li key={entry.label}>{link({ icon: entry.icon, label: entry.label, hotkey: entry.hotkey, onClick: entry.onClick })}</li>
                             ))}
                         </ul>
-                        {corner}
-                    </div>
+                    )}
                 </div>
                 <main id="aspis-main" className="aspis-shell__main" tabIndex={-1}>
                     {children}
