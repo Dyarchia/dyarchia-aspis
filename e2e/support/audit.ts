@@ -41,7 +41,14 @@ export async function scrollsOnlyDown(page: Page) {
     expect(leaks).toEqual([]);
 }
 
-export const live = (page: Page) => expect(page.locator('.aspis-shell[data-state="live"]')).toBeAttached();
+/*
+ * Live means the server answered and the library is read, so the Build tree has its folders before a capture: it
+ * loads on its own request and would otherwise land between two theme passes.
+ */
+export async function live(page: Page) {
+    await expect(page.locator('.aspis-shell[data-state="live"]')).toBeAttached();
+    await expect(page.getByRole("button", { name: /^(Open|Close) Build$/ })).toBeAttached();
+}
 
 /*
  * WCAG 2.2 AA as axe sees it. Only serious and critical findings fail the run; the rest are printed so they get
