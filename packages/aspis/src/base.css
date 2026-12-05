@@ -1435,11 +1435,6 @@ a {
     transition: transform var(--aspis-fast) var(--aspis-ease);
 }
 
-.aspis-shell__twist {
-    flex: none;
-    width: 16px;
-}
-
 .aspis-shell__link[aria-expanded="true"] .aspis-shell__chevron,
 .aspis-shell__toggle[aria-expanded="true"] .aspis-icon {
     transform: rotate(90deg);
@@ -1483,7 +1478,7 @@ a {
 }
 
 .aspis-shell__row:has(> .aspis-shell__add):is(:hover, :focus-within) .aspis-shell__count,
-.aspis-shell__row:has(> .aspis-shell__add):is(:hover, :focus-within) .aspis-shell__chevron:not(.aspis-shell__twist) {
+.aspis-shell__row:has(> .aspis-shell__add):is(:hover, :focus-within) .aspis-shell__chevron {
     visibility: hidden;
 }
 

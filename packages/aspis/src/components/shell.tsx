@@ -44,8 +44,9 @@ export const useSidebar = () => useContext(Sidebar);
  * The shell, laid out as shadcn's collapsible sidebar: the app's name at the top with a corner of square quiet
  * buttons beside it (the theme, Settings), the views under it, and a view that holds things (Build) opens into its
  * folders and their files, each level one indent and one guide line deeper. A folder row does one thing per
- * control: the row opens and closes it, led by its chevron, and the + on hover (in place of the count) adds to it. An
- * empty folder has no chevron and stays shut, so an open folder always shows what it holds. The foot holds only what asks for
+ * control: clicking the folder opens and closes it, its icon showing which, and the + on hover (in place of the count)
+ * adds to it. No chevron leads the row, so a deep tree does not walk off the sidebar. An empty folder stays shut, so
+ * an open folder always shows what it holds. The foot holds only what asks for
  * attention: the server when it is not live and pinned links such as an update waiting to be installed. Ctrl B or
  * the button at the start of every page bar hides the sidebar altogether; under 1100px it narrows to icons, the tree
  * closes and the corner keeps its last button.
@@ -74,7 +75,7 @@ export function AppShell<T extends string>({
     const [collapsed, setCollapsed] = useState(false);
     const toggle = () => setCollapsed((value) => !value);
     useHotkeys({ "mod+b": toggle });
-    const link = (props: { icon: IconName; label: string; current?: boolean; hotkey?: string; mark?: string; count?: number; onClick: () => void; expanded?: boolean; twist?: boolean }) => (
+    const link = (props: { icon: IconName; label: string; current?: boolean; hotkey?: string; mark?: string; count?: number; onClick: () => void; expanded?: boolean; tree?: boolean }) => (
         <button
             type="button"
             className="aspis-shell__link"
@@ -83,12 +84,11 @@ export function AppShell<T extends string>({
             aria-keyshortcuts={props.hotkey}
             onClick={props.onClick}
         >
-            {props.twist && (props.expanded === undefined ? <span className="aspis-shell__twist" /> : <Icon name="next" className="aspis-shell__chevron aspis-shell__twist" />)}
             <Icon name={props.icon} />
             <span className="aspis-shell__label">{props.label}</span>
             {props.count ? <span className="aspis-shell__count">{props.count}</span> : null}
             {props.mark && <span className="aspis-shell__mark" title={props.mark} aria-label={props.mark} />}
-            {!props.twist && props.expanded !== undefined && <Icon name="next" className="aspis-shell__chevron" />}
+            {!props.tree && props.expanded !== undefined && <Icon name="next" className="aspis-shell__chevron" />}
         </button>
     );
     return (
@@ -127,7 +127,7 @@ export function AppShell<T extends string>({
                                                         label: folder.label,
                                                         count: folder.count,
                                                         expanded: folder.items.length > 0 ? folder.open : undefined,
-                                                        twist: true,
+                                                        tree: true,
                                                         onClick: folder.onToggle,
                                                     })}
                                                     {folder.add && <IconButton icon="plus" className="aspis-shell__add" label={folder.add.label} onClick={folder.add.onAdd} />}

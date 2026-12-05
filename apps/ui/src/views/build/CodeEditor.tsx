@@ -17,9 +17,6 @@ const language = (path: string): Extension => {
     return yamlFrontmatter({ content: markdown() });
 };
 
-const languageName = (path: string) =>
-    path.endsWith(".json") ? "json" : /\.(m|c)?tsx?$/.test(path) ? "typescript" : /\.(m|c)?jsx?$/.test(path) ? "javascript" : /\.ya?ml$/.test(path) ? "yaml" : "markdown";
-
 /* Colors come from the active theme's tokens, so the editor follows dark and light like the rest of the app. */
 const look = EditorView.theme({
     "&": { color: "var(--ink)", backgroundColor: "transparent", font: "var(--text-data)" },
@@ -56,10 +53,10 @@ const lighting = (doc: Text, lit: readonly number[]) => {
 };
 
 /*
- * Every file in Build, in one frame: the path on the head, the text coloured by its language. Given onChange it is
- * the Code mode's editor; without it, it is the read-only view beside Guide and Form, with the lines the current
- * step writes lit (lit holds their zero-based indexes). The text passed in is the truth; a new text coming in
- * replaces the document without losing the cursor when it can.
+ * Every file in Build, in one frame: the path on the head (its extension already names the language), the text
+ * coloured by it. Given onChange it is the Code mode's editor; without it, it is the read-only view beside Guide and
+ * Form, with the lines the current step writes lit (lit holds their zero-based indexes). The text passed in is the
+ * truth; a new text coming in replaces the document without losing the cursor when it can.
  */
 export function CodeEditor({
     path,
@@ -133,7 +130,7 @@ export function CodeEditor({
     }, [value, lit.join(",")]);
 
     return (
-        <CodeBlock title={title} lang={languageName(path)} text={value} fill={fill} copyable={copyable}>
+        <CodeBlock title={title} text={value} fill={fill} copyable={copyable}>
             <div ref={host} className={fill ? "min-h-0 flex-1 overflow-hidden" : undefined} />
             {editable && <VisuallyHidden id={hint}>Tab indents. Press Escape, then Tab, to leave the editor.</VisuallyHidden>}
         </CodeBlock>

@@ -56,7 +56,7 @@ test("Publish to GitHub creates a repository under the login and brings the loca
     await expect(page.getByText("Publishing to owner/library, with the file built on this computer")).toBeVisible();
     await expect(page.getByRole("main").getByRole("button", { name: "owner/library" })).toBeVisible();
     await expect(piece(page, "local-note")).toHaveAccessibleName(/Not published/);
-    await expect(page.getByRole("button", { name: /^Publish 1$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Commit and push 1 change, opening a pull request" })).toBeVisible();
 });
 
 test("a skill made in the guide is the file in code, the code drives the form back, and every change saves itself", async ({ page }) => {
@@ -87,7 +87,7 @@ test("a skill made in the guide is the file in code, the code drives the form ba
     await expect(field(page, "Name")).toHaveValue("apex-reviewer");
     await expect(page.getByText("The command will be /apex-reviewer, not /apex-review")).toBeVisible();
     await expect(piece(page, "apex-review")).toHaveAccessibleName(/Not published/);
-    await expect(page.getByRole("button", { name: /^Publish 2$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Commit and push 2 changes, opening a pull request" })).toBeVisible();
 
     const stored = async () => (await (await page.request.get(`${api}/library/file?path=skills/apex-review/SKILL.md`, { headers })).json()).text as string;
     await expect.poll(stored).toContain("name: apex-reviewer");
@@ -95,13 +95,13 @@ test("a skill made in the guide is the file in code, the code drives the form ba
 
 test("publishing opens a pull request to develop and later publishes join it", async ({ page }) => {
     await openBuild(page);
-    await page.getByRole("button", { name: /^Publish/ }).click();
+    await page.getByRole("button", { name: /^Commit and push/ }).click();
     const prompt = page.locator('.aspis-dialog[data-placement="center"]');
     await prompt.getByRole("textbox").fill("Add the apex review skill");
     await prompt.locator(".aspis-dialog__foot button").last().click();
     await expect(page.getByText(/Pull request ready for your merge/)).toBeVisible();
     await expect(page.getByRole("link", { name: /Pull request open/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Update pull request" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Nothing to commit or push" })).toBeDisabled();
 });
 
 test("This computer only sets the repository aside and picking it again finds the work as it was left", async ({ page }) => {

@@ -214,6 +214,11 @@ export function Editor({
         <FieldControl key={field.key} field={field} value={reading.values[field.key]} explain={explain} issue={fieldIssue(field.key)} onCommit={(value) => !reading.error && change(field.key, value)} />
     );
     const bodyIssue = fieldIssue("body");
+    /*
+     * The blank lines that part the body from the frontmatter belong to the file, not to what the user writes: the
+     * field leaves them out, so its first line sits on its label's line, and puts them back on every change.
+     */
+    const gap = /^(?:[ \t]*\r?\n)*/.exec(reading.body)![0];
     const body = (explain: boolean) =>
         kind.body && (
             <TextArea
@@ -223,8 +228,8 @@ export function Editor({
                 error={bodyIssue?.level === "error" ? bodyIssue.message : undefined}
                 warn={bodyIssue?.level === "warn" ? bodyIssue.message : undefined}
                 rows={12}
-                value={reading.body}
-                onChange={(event) => change("body", event.target.value)}
+                value={reading.body.slice(gap.length)}
+                onChange={(event) => change("body", gap + event.target.value)}
             />
         );
     const notes = (list: readonly Issue[]) =>

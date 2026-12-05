@@ -14,8 +14,9 @@ const changeLabels = { added: "Added", modified: "Changed", deleted: "Deleted" }
  * library at a glance, one card per kind and the changes waiting to be published; with a piece open it is that
  * piece's editor. Pieces are built on this computer from the start; GitHub only comes in to publish them. The end of
  * the bar says where they go: on this computer alone it is the one primary action, Publish to GitHub, which opens the
- * repository menu; with a repository chosen it names it, opens the same menu, and Publish is the primary action. A
- * piece made with the tutorial on opens in the guide.
+ * repository menu; with a repository chosen it names it, opens the same menu, and an upload icon publishes: its
+ * label says what it does (commit and push, opening a pull request when none is open). A piece made with the tutorial
+ * on opens in the guide.
  */
 export function Build({
     library,
@@ -84,20 +85,15 @@ export function Build({
             action: "Publish",
             submit: (message) => void library.publish(message),
         });
+    const changes = `${count} ${count === 1 ? "change" : "changes"}`;
+    const push = count === 0 ? "Nothing to commit or push" : pr?.state === "OPEN" ? `Commit and push ${changes} to the pull request` : `Commit and push ${changes}, opening a pull request`;
     const actions = !library.status ? (
         where
     ) : (
         <>
             {where}
-            {pr && pr.state !== "OPEN" && (
-                <Button variant="secondary" disabled={library.busy} onClick={() => void library.sync()}>
-                    Back to develop
-                </Button>
-            )}
-            <Button variant="primary" disabled={library.busy || count === 0} onClick={publish}>
-                {pr?.state === "OPEN" ? "Update pull request" : "Publish"}
-                {count > 0 && <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-[color-mix(in_srgb,var(--on-primary)_16%,transparent)] px-1.5 [font:var(--text-label)] tabular-nums">{count}</span>}
-            </Button>
+            {pr && pr.state !== "OPEN" && <IconButton icon="sync" label="Back to develop, with the merged pieces" disabled={library.busy} onClick={() => void library.sync()} />}
+            <IconButton icon="upload" label={push} disabled={library.busy || count === 0} onClick={publish} />
         </>
     );
     const key = selection && `${selection.kind}/${selection.name}`;
