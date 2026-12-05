@@ -351,19 +351,19 @@ export function CardPanel({
                     <Thread entries={entries} />
                 </FormRow>
                 <FormRow label="Note">
-                    <div className="flex items-start gap-[var(--space-3)]">
+                    <div className="flex items-center gap-[var(--space-2)]">
                         <div className="min-w-0 flex-1">
                             <TextArea label="Note" hideLabel rows={1} value={note} placeholder="Note for the agent" onChange={(event) => setNote(event.target.value)} />
                         </div>
-                        <Button
-                            variant="secondary"
+                        <IconButton
+                            icon="plus"
+                            label="Add note"
+                            className="-mr-[calc((var(--size-control)-16px)/2)]"
                             disabled={!note.trim()}
                             onClick={async () => {
                                 if (await board.note(card.id, note)) setNote("");
                             }}
-                        >
-                            Add note
-                        </Button>
+                        />
                     </div>
                 </FormRow>
             </Form>

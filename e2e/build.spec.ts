@@ -34,11 +34,12 @@ test("pieces are built on this computer before any GitHub repository is chosen",
     await openBuild(page);
     await expect(page.getByRole("button", { name: "Publish to GitHub" })).toBeVisible();
     await expect(page.getByText("On this computer")).toBeVisible();
-    await expect(sidebar(page).getByRole("button", { name: /^Skills/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(sidebar(page).getByRole("button", { name: /^Skills/ })).not.toHaveAttribute("aria-expanded");
     await page.request.put(`${api}/library/file`, { headers, data: { path: "skills/local-note/SKILL.md", text: localNote } });
     await page.reload();
     await live(page);
     await expect(piece(page, "local-note")).toBeVisible();
+    await expect(sidebar(page).getByRole("button", { name: /^Skills/ })).toHaveAttribute("aria-expanded", "true");
     await expect(piece(page, "local-note")).not.toHaveAccessibleName(/Not published/);
 });
 

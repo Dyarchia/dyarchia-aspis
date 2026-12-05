@@ -107,7 +107,7 @@ function FilePreview({ text, keys }: { text: string; keys: readonly string[] }) 
             key === "body" ? close >= 0 && index > close : line.includes(`"${key}"`) || ((close < 0 || index < close) && owner(index).startsWith(`${key}:`)),
         );
     return (
-        <pre className="-m-[var(--space-6)] py-4 [font:var(--text-data)]">
+        <pre className="-m-[var(--space-4)] py-4 [font:var(--text-data)]">
             {lines.map((line, index) => (
                 <div
                     key={index}
@@ -218,6 +218,18 @@ export function Editor({
     const control = (field: Field, explain: boolean) => (
         <FieldControl key={field.key} field={field} value={reading.values[field.key]} explain={explain} issue={fieldIssue(field.key)} onCommit={(value) => !reading.error && change(field.key, value)} />
     );
+    /*
+     * In the form a field that takes lines of text spans the whole width, so every row holds only one-line controls
+     * and they share one baseline.
+     */
+    const cell = (field: Field) =>
+        field.control === "textarea" || field.control === "json" ? (
+            <div key={field.key} className="col-span-full">
+                {control(field, false)}
+            </div>
+        ) : (
+            control(field, false)
+        );
     const body = (explain: boolean) =>
         kind.body && (
             <TextArea
@@ -260,14 +272,14 @@ export function Editor({
         </>
     );
     const source = (
-        <a className="ml-auto inline-flex items-center gap-1 text-[var(--ink-muted)] underline underline-offset-4" href={lesson.source} target="_blank" rel="noreferrer">
+        <a className="inline-flex items-center gap-1 text-[var(--ink-muted)] underline underline-offset-4" href={lesson.source} target="_blank" rel="noreferrer">
             {kind.label} in the Claude Code docs
             <Icon name="external" size={12} />
         </a>
     );
     const fileName = main.split("/").at(-1)!;
     const preview = (keys: readonly string[]) => (
-        <Card title={fileName} meta={main.split("/").slice(0, -1).join("/")}>
+        <Card title={fileName}>
             <FilePreview text={text} keys={keys} />
         </Card>
     );
@@ -279,37 +291,42 @@ export function Editor({
     const guide = (
         <div
             className="grid min-h-0 flex-1 gap-4"
-            style={{ gridTemplateColumns: columns === 2 ? "minmax(0, 3fr) minmax(0, 2fr)" : `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: "auto minmax(0, 1fr)" }}
+            style={{ gridTemplateColumns: columns === 2 ? "minmax(0, 3fr) minmax(0, 2fr)" : `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: "auto minmax(0, 1fr) auto" }}
         >
             <div className="col-span-full">
                 <Stepper label={`${kind.label} tutorial`} steps={steps.map((entry) => entry.title)} current={at} onSelect={setStep} />
             </div>
-            <Card title="Lesson" meta={`${at + 1} of ${steps.length}`} footer={columns === 2 ? <>{walk}{source}</> : source}>
+            <Card title="Lesson">
                 <Lesson step={lesson} />
                 {columns < 4 && <Example step={lesson} />}
                 {columns === 2 && stepFields}
             </Card>
             {columns === 4 && (
-                <Card title="Example" meta={lesson.example?.file.split("/").at(-2)}>
+                <Card title="Example">
                     <Example step={lesson} />
                 </Card>
             )}
             {columns >= 3 && (
-                <Card title={`Your ${kind.singular}`} meta={name} footer={walk}>
+                <Card title={`Your ${kind.singular}`}>
                     {stepFields}
                 </Card>
             )}
             {preview(lesson.fields)}
+            <div className="col-span-full flex items-center gap-2">
+                {source}
+                <span className="ml-auto" />
+                {walk}
+            </div>
         </div>
     );
 
     const form = (
         <div className="grid min-h-0 flex-1 gap-4" style={{ gridTemplateColumns: columns === 2 ? "minmax(0, 3fr) minmax(0, 2fr)" : `repeat(${columns}, minmax(0, 1fr))` }}>
-            <Card title={`Your ${kind.singular}`} meta={name} className={columns === 2 ? undefined : columns === 3 ? "col-span-2" : "col-span-3"}>
+            <Card title={`Your ${kind.singular}`} className={columns === 2 ? undefined : columns === 3 ? "col-span-2" : "col-span-3"}>
                 {reading.error && <Chip tone="danger">The file does not parse: {reading.error}. Fix it in Code.</Chip>}
                 {notes(general)}
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-6 gap-y-5">
-                    {kind.fields.filter((field) => kind.essentials.includes(field.key)).map((field) => control(field, false))}
+                    {kind.fields.filter((field) => kind.essentials.includes(field.key)).map((field) => cell(field))}
                     {kind.essentials.includes("body") && <div className="col-span-full">{body(false)}</div>}
                     {extras.length > 0 && (
                         <div className="col-span-full">
@@ -318,7 +335,7 @@ export function Editor({
                             </Button>
                         </div>
                     )}
-                    {extrasOpen && extras.map((field) => control(field, false))}
+                    {extrasOpen && extras.map((field) => cell(field))}
                     {extrasOpen && !kind.essentials.includes("body") && kind.body && <div className="col-span-full">{body(false)}</div>}
                 </div>
                 {reading.extra.length > 0 && <p className="m-0 [font:var(--text-body)] text-[var(--ink-muted)]">Kept as written, edit them in Code: {reading.extra.join(", ")}</p>}
@@ -328,7 +345,7 @@ export function Editor({
     );
 
     const code = (
-        <Card title={path} meta={files.length > 1 ? `${files.length} files` : undefined} footer={issues.length > 0 ? notes(issues) : undefined}>
+        <Card title={path} footer={issues.length > 0 ? notes(issues) : undefined}>
             {files.length > 1 && <Tabs label="Files" value={path} onChange={setPath} tabs={files.map((file) => ({ id: file, label: file.split("/").slice(2).join("/") || file }))} />}
             <CodeEditor path={path} value={texts[path] ?? ""} onChange={(next) => setTexts((all) => ({ ...all, [path]: next }))} onSave={() => void save()} />
         </Card>
