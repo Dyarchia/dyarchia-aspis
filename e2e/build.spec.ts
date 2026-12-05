@@ -18,7 +18,7 @@ async function openBuild(page: Page, theme: "dark" | "light" = "dark") {
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 const piece = (page: Page, name: string) => sidebar(page).getByRole("button", { name: new RegExp(`^${name}`) });
 const field = (page: Page, label: string) => page.locator(".aspis-field").filter({ has: page.getByText(label, { exact: true }) }).locator("input, textarea, select").first();
-const panes = [".aspis-stepper, .aspis-card"];
+const panes = [".aspis-stepper, [data-pane] > :first-child"];
 
 async function create(page: Page, singular: string, name: string) {
     await page.getByRole("main").getByRole("button", { name: `New ${singular}` }).click();
@@ -75,7 +75,7 @@ test("a skill made in the guide is the file in code, the code drives the form ba
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
     await field(page, "Description").fill("Use this skill when the user asks to review Apex classes.");
-    await expect(page.getByRole("region", { name: "SKILL.md" })).toContainText("description: Use this skill when the user asks to review Apex classes.");
+    await expect(page.getByRole("figure", { name: "skills/apex-review/SKILL.md", exact: true })).toContainText("description: Use this skill when the user asks to review Apex classes.");
 
     await page.getByRole("tab", { name: "Code" }).click();
     const code = page.locator(".cm-content");
@@ -172,12 +172,12 @@ test("Build fits the window in every mode, says everything once and starts on on
     }
 });
 
-test("on a maximized ultrawide window the guide fills the width with four cards of one size", async ({ page }) => {
+test("on a maximized ultrawide window the guide fills the width with four panes of one size", async ({ page }) => {
     await openBuild(page);
     await page.setViewportSize({ width: 3440, height: 1369 });
     await piece(page, "apex-review").click();
     await page.getByRole("tab", { name: "Guide" }).click();
-    const boxes = await page.locator(".aspis-card").evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().toJSON() as DOMRect));
+    const boxes = await page.locator("[data-pane]").evaluateAll((panes) => panes.map((pane) => pane.getBoundingClientRect().toJSON() as DOMRect));
     expect(boxes).toHaveLength(4);
     for (const box of boxes) {
         expect(Math.abs(box.width - boxes[0]!.width)).toBeLessThanOrEqual(1);

@@ -9,7 +9,7 @@ const jsonText = (value: unknown) => (value === undefined ? "" : JSON.stringify(
  * One control per field kind. Text is committed as it is typed, so the file beside it follows every keystroke;
  * toggles and selects commit at once. Numbers, tag lists and JSON wait for blur, and a value the control cannot hold
  * (malformed JSON) is shown as typed and only committed when it reads back cleanly. A problem with the value shows
- * under its own field.
+ * under its own field, as an error or a warning by its level.
  */
 export function FieldControl({ field, value, explain, issue, onCommit }: { field: Field; value: unknown; explain?: boolean; issue?: Issue; onCommit: (value: unknown) => void }) {
     const shown = field.control === "tags" ? listText(value) : field.control === "json" ? jsonText(value) : value === undefined || value === null ? "" : String(value);
@@ -18,7 +18,13 @@ export function FieldControl({ field, value, explain, issue, onCommit }: { field
     useEffect(() => setLocal(shown), [shown]);
 
     const hint = explain ? field.help : undefined;
-    const shared = { label: field.label, hint, error: invalid ?? issue?.message, required: field.required };
+    const shared = {
+        label: field.label,
+        hint,
+        error: invalid ?? (issue?.level === "error" ? issue.message : undefined),
+        warn: issue?.level === "error" ? undefined : issue?.message,
+        required: field.required,
+    };
     const live = field.control === "text" || field.control === "textarea";
     const type = (next: string) => {
         setLocal(next);

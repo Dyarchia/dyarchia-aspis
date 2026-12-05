@@ -1,27 +1,32 @@
 import { type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId } from "react";
-import { Icon, cx } from "./primitives.tsx";
+import { Chip, Icon, cx } from "./primitives.tsx";
 
 interface FieldFrame {
     label: string;
     hint?: string;
     error?: string;
+    warn?: string;
     hideLabel?: boolean;
 }
 
 /*
- * Label, control and one line under it: the error when there is one, otherwise the hint. Both are tied to the
- * control with aria-describedby, and an error also marks it invalid, so a screen reader hears what the eye sees.
+ * Label, control and one line under it: the error or warning when there is one, otherwise the hint. A problem is
+ * said the way every check in the app is said, a toned chip naming its level and the message beside it. The line is
+ * tied to the control with aria-describedby, and an error also marks it invalid, so a screen reader hears what the
+ * eye sees.
  */
-function useField(id: string | undefined, { hint, error }: FieldFrame) {
+function useField(id: string | undefined, { hint, error, warn }: FieldFrame) {
     const auto = useId();
     const control = id ?? auto;
-    const note = error ?? hint;
+    const problem = error ? { tone: "danger" as const, level: "error", text: error } : warn ? { tone: "warn" as const, level: "warn", text: warn } : undefined;
+    const note = problem?.text ?? hint;
     const noteId = note ? `${control}-note` : undefined;
     return {
         control,
         described: { "aria-describedby": noteId, "aria-invalid": error ? true : undefined },
         note: note && (
-            <p id={noteId} className="aspis-field__hint" data-tone={error ? "danger" : undefined}>
+            <p id={noteId} className={problem ? "aspis-field__issue" : "aspis-field__hint"}>
+                {problem && <Chip tone={problem.tone}>{problem.level}</Chip>}
                 {note}
             </p>
         ),
@@ -37,21 +42,31 @@ function Label({ htmlFor, frame, required }: { htmlFor: string; frame: FieldFram
     );
 }
 
-export function TextField({ label, hint, error, hideLabel, className, id, ...rest }: FieldFrame & InputHTMLAttributes<HTMLInputElement>) {
-    const field = useField(id, { label, hint, error });
+/*
+ * A date or time field shows the theme's calendar glyph instead of the engine's own picker button, which ignores the
+ * theme, and opens the picker from anywhere on the field.
+ */
+export function TextField({ label, hint, error, warn, hideLabel, className, id, ...rest }: FieldFrame & InputHTMLAttributes<HTMLInputElement>) {
+    const field = useField(id, { label, hint, error, warn });
+    const picked = rest.type === "date" || rest.type === "time" || rest.type === "datetime-local";
     return (
         <div className={cx("aspis-field", className)}>
             <Label htmlFor={field.control} frame={{ label, hideLabel }} required={rest.required} />
-            <div className="aspis-field__control">
+            <div
+                className="aspis-field__control"
+                data-kind={picked ? "picker" : undefined}
+                onClick={picked ? (event) => !rest.disabled && event.currentTarget.querySelector("input")?.showPicker() : undefined}
+            >
                 <input id={field.control} className="aspis-field__input" {...field.described} {...rest} />
+                {picked && <Icon name="calendar" className="aspis-field__glyph" />}
             </div>
             {field.note}
         </div>
     );
 }
 
-export function TextArea({ label, hint, error, hideLabel, className, id, ...rest }: FieldFrame & TextareaHTMLAttributes<HTMLTextAreaElement>) {
-    const field = useField(id, { label, hint, error });
+export function TextArea({ label, hint, error, warn, hideLabel, className, id, ...rest }: FieldFrame & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+    const field = useField(id, { label, hint, error, warn });
     return (
         <div className={cx("aspis-field", className)}>
             <Label htmlFor={field.control} frame={{ label, hideLabel }} required={rest.required} />
@@ -76,6 +91,7 @@ export function Select({
     label,
     hint,
     error,
+    warn,
     hideLabel,
     options,
     quiet,
@@ -83,7 +99,7 @@ export function Select({
     id,
     ...rest
 }: FieldFrame & { options: readonly SelectOption[]; quiet?: boolean } & SelectHTMLAttributes<HTMLSelectElement>) {
-    const field = useField(id, { label, hint, error });
+    const field = useField(id, { label, hint, error, warn });
     const groups = [...new Set(options.flatMap((option) => (option.group ? [option.group] : [])))];
     const render = (option: SelectOption) => (
         <option key={option.value} value={option.value} disabled={option.disabled} data-tone={option.tone}>

@@ -1,4 +1,4 @@
-import { Button, Card, Chip, CodeBlock, Icon, IconButton, Page, Stepper, TabPanel, Tabs, TextArea, useHotkeys, useToast } from "@dyarchia/aspis";
+import { Button, Chip, Form, FormRow, Icon, IconButton, Page, Stepper, TabPanel, Tabs, TextArea, useHotkeys, useToast } from "@dyarchia/aspis";
 import { type Field, type Issue, type Kind, type Step, read, validate, write } from "@dyarchia/library";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Library } from "../../use-library.ts";
@@ -16,7 +16,7 @@ const modes = [
 const saveAfterMs = 600;
 
 /*
- * How many cards fit side by side. A wide window gives each part of a step its own card instead of leaving the
+ * How many panes fit side by side. A wide window gives each part of a step its own pane instead of leaving the
  * width to empty margins: lesson, example, fields and file.
  */
 function useColumns(ref: RefObject<HTMLElement | null>) {
@@ -64,7 +64,7 @@ function Example({ step }: { step: Step }) {
         <>
             {step.example && (
                 <div className="flex flex-col gap-2">
-                    <CodeBlock wrap title={step.example.file} lang={step.example.lang} lines={step.example.code.split("\n").map((text) => ({ text }))} />
+                    <CodeEditor path={step.example.file} title={`Example ${step.example.file}`} value={step.example.code} />
                     {step.example.note && <p className="m-0 [font:var(--text-body)] text-[var(--ink-muted)]">{inline(step.example.note)}</p>}
                 </div>
             )}
@@ -89,11 +89,11 @@ function Example({ step }: { step: Step }) {
 }
 
 /*
- * The file as it is right now, line by line, with the lines the current step writes lit, so each answer shows up
- * where it lands. Frontmatter keys are matched at the start of their line, JSON keys as quoted names, and the body
- * of a markdown file is everything after its frontmatter.
+ * The lines of a file the current step writes, so each answer shows up lit where it lands. Frontmatter keys are
+ * matched at the start of their line, JSON keys as quoted names, and the body of a markdown file is everything
+ * after its frontmatter.
  */
-function FilePreview({ text, keys }: { text: string; keys: readonly string[] }) {
+function written(text: string, keys: readonly string[]) {
     const lines = text.split("\n");
     const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
     const starts = (line: string) => /^[\w-]+:/.test(line) || line === "---";
@@ -102,24 +102,19 @@ function FilePreview({ text, keys }: { text: string; keys: readonly string[] }) 
         while (at > 0 && !starts(lines[at]!) && (close < 0 || at < close)) at--;
         return lines[at]!;
     };
-    const lit = (line: string, index: number) =>
-        keys.some((key) =>
-            key === "body" ? close >= 0 && index > close : line.includes(`"${key}"`) || ((close < 0 || index < close) && owner(index).startsWith(`${key}:`)),
-        );
-    return (
-        <pre className="-m-[var(--space-4)] py-4 [font:var(--text-data)]">
-            {lines.map((line, index) => (
-                <div
-                    key={index}
-                    className={`grid min-h-5 grid-cols-[44px_minmax(0,1fr)] pr-4 whitespace-pre-wrap ${lit(line, index) ? "bg-[linear-gradient(90deg,var(--ground-selected),transparent)] shadow-[inset_2px_0_0_var(--ink)]" : ""}`}
-                >
-                    <span className="pr-4 text-right text-[var(--ink-faint)] select-none">{index + 1}</span>
-                    <span>{line}</span>
-                </div>
-            ))}
-        </pre>
+    return lines.flatMap((line, index) =>
+        keys.some((key) => (key === "body" ? close >= 0 && index > close : line.includes(`"${key}"`) || ((close < 0 || index < close) && owner(index).startsWith(`${key}:`))))
+            ? [index]
+            : [],
     );
 }
+
+/*
+ * Build is laid out like the card panel: flat panes split by hairlines, fields with their label on the left, and
+ * every file in the same code frame.
+ */
+const pane = "flex min-h-0 flex-col gap-6 overflow-y-auto px-[var(--space-6)] pt-[var(--space-2)] pb-[var(--space-4)]";
+const panes = "grid min-h-0 flex-1 [&>*+*]:shadow-[inset_1px_0_0_var(--hairline)]";
 
 /*
  * One piece, three ways in, all writing the same text: the guide walks the kind's lesson one step at a time beside
@@ -218,25 +213,15 @@ export function Editor({
     const control = (field: Field, explain: boolean) => (
         <FieldControl key={field.key} field={field} value={reading.values[field.key]} explain={explain} issue={fieldIssue(field.key)} onCommit={(value) => !reading.error && change(field.key, value)} />
     );
-    /*
-     * In the form a field that takes lines of text spans the whole width, so every row holds only one-line controls
-     * and they share one baseline.
-     */
-    const cell = (field: Field) =>
-        field.control === "textarea" || field.control === "json" ? (
-            <div key={field.key} className="col-span-full">
-                {control(field, false)}
-            </div>
-        ) : (
-            control(field, false)
-        );
+    const bodyIssue = fieldIssue("body");
     const body = (explain: boolean) =>
         kind.body && (
             <TextArea
                 key="body"
                 label={kind.body.label}
                 hint={explain ? kind.body.help : undefined}
-                error={fieldIssue("body")?.message}
+                error={bodyIssue?.level === "error" ? bodyIssue.message : undefined}
+                warn={bodyIssue?.level === "warn" ? bodyIssue.message : undefined}
                 rows={12}
                 value={reading.body}
                 onChange={(event) => change("body", event.target.value)}
@@ -254,13 +239,15 @@ export function Editor({
             </ul>
         );
 
-    const stepFields = (
-        <div className="flex flex-col gap-5">
-            {kind.fields.filter((field) => lesson.fields.includes(field.key)).map((field) => control(field, true))}
-            {lesson.fields.includes("body") && body(true)}
-            {lesson.fields.length === 0 && <p className="m-0 text-[var(--ink-muted)]">Nothing to fill in on this step.</p>}
-        </div>
-    );
+    const stepFields =
+        lesson.fields.length === 0 ? (
+            <p className="m-0 text-[var(--ink-muted)]">Nothing to fill in on this step.</p>
+        ) : (
+            <Form>
+                {kind.fields.filter((field) => lesson.fields.includes(field.key)).map((field) => control(field, true))}
+                {lesson.fields.includes("body") && body(true)}
+            </Form>
+        );
     const walk = (
         <>
             <Button variant="secondary" disabled={at === 0} onClick={() => setStep(at - 1)}>
@@ -277,78 +264,77 @@ export function Editor({
             <Icon name="external" size={12} />
         </a>
     );
-    const fileName = main.split("/").at(-1)!;
     const preview = (keys: readonly string[]) => (
-        <Card title={fileName}>
-            <FilePreview text={text} keys={keys} />
-        </Card>
+        <div className={pane} data-pane>
+            <CodeEditor fill copyable={false} path={main} value={text} lit={written(text, keys)} />
+        </div>
     );
 
     const extras = kind.fields.filter((field) => !kind.essentials.includes(field.key));
     const blank = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
     const extrasOpen = more ?? extras.some((field) => !blank(reading.values[field.key]) || fieldIssue(field.key));
 
+    const split = (count: number) => (count === 2 ? "minmax(0, 3fr) minmax(0, 2fr)" : `repeat(${count}, minmax(0, 1fr))`);
+
     const guide = (
-        <div
-            className="grid min-h-0 flex-1 gap-4"
-            style={{ gridTemplateColumns: columns === 2 ? "minmax(0, 3fr) minmax(0, 2fr)" : `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: "auto minmax(0, 1fr) auto" }}
-        >
-            <div className="col-span-full">
+        <>
+            <div className="px-[var(--space-6)] pt-[var(--space-2)] pb-[var(--space-2)] shadow-[inset_0_-1px_0_var(--hairline)]">
                 <Stepper label={`${kind.label} tutorial`} steps={steps.map((entry) => entry.title)} current={at} onSelect={setStep} />
             </div>
-            <Card title="Lesson">
-                <Lesson step={lesson} />
-                {columns < 4 && <Example step={lesson} />}
-                {columns === 2 && stepFields}
-            </Card>
-            {columns === 4 && (
-                <Card title="Example">
-                    <Example step={lesson} />
-                </Card>
-            )}
-            {columns >= 3 && (
-                <Card title={`Your ${kind.singular}`}>
-                    {stepFields}
-                </Card>
-            )}
-            {preview(lesson.fields)}
-            <div className="col-span-full flex items-center gap-2">
+            <div className={panes} style={{ gridTemplateColumns: split(columns) }}>
+                <div className={pane} data-pane>
+                    <Lesson step={lesson} />
+                    {columns < 4 && <Example step={lesson} />}
+                    {columns === 2 && stepFields}
+                </div>
+                {columns === 4 && (
+                    <div className={pane} data-pane>
+                        <Example step={lesson} />
+                    </div>
+                )}
+                {columns >= 3 && <div className={pane} data-pane>{stepFields}</div>}
+                {preview(lesson.fields)}
+            </div>
+            <div className="flex items-center gap-2 px-[var(--space-6)] py-[var(--space-3)] shadow-[inset_0_1px_0_var(--hairline)]">
                 {source}
                 <span className="ml-auto" />
                 {walk}
             </div>
-        </div>
+        </>
     );
 
     const form = (
-        <div className="grid min-h-0 flex-1 gap-4" style={{ gridTemplateColumns: columns === 2 ? "minmax(0, 3fr) minmax(0, 2fr)" : `repeat(${columns}, minmax(0, 1fr))` }}>
-            <Card title={`Your ${kind.singular}`} className={columns === 2 ? undefined : columns === 3 ? "col-span-2" : "col-span-3"}>
+        <div className={panes} style={{ gridTemplateColumns: columns === 2 ? split(2) : "minmax(0, 2fr) minmax(0, 1fr)" }}>
+            <div className={pane} data-pane>
                 {reading.error && <Chip tone="danger">The file does not parse: {reading.error}. Fix it in Code.</Chip>}
                 {notes(general)}
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-x-6 gap-y-5">
-                    {kind.fields.filter((field) => kind.essentials.includes(field.key)).map((field) => cell(field))}
-                    {kind.essentials.includes("body") && <div className="col-span-full">{body(false)}</div>}
+                <Form>
+                    {kind.fields.filter((field) => kind.essentials.includes(field.key)).map((field) => control(field, false))}
+                    {kind.essentials.includes("body") && body(false)}
                     {extras.length > 0 && (
-                        <div className="col-span-full">
-                            <Button variant="quiet" icon="chevron" aria-expanded={extrasOpen} onClick={() => setMore(!extrasOpen)}>
-                                More options
-                            </Button>
-                        </div>
+                        <FormRow label="">
+                            <div>
+                                <Button variant="quiet" icon="chevron" aria-expanded={extrasOpen} onClick={() => setMore(!extrasOpen)}>
+                                    More options
+                                </Button>
+                            </div>
+                        </FormRow>
                     )}
-                    {extrasOpen && extras.map((field) => cell(field))}
-                    {extrasOpen && !kind.essentials.includes("body") && kind.body && <div className="col-span-full">{body(false)}</div>}
-                </div>
+                    {extrasOpen && extras.map((field) => control(field, false))}
+                    {extrasOpen && !kind.essentials.includes("body") && body(false)}
+                </Form>
                 {reading.extra.length > 0 && <p className="m-0 [font:var(--text-body)] text-[var(--ink-muted)]">Kept as written, edit them in Code: {reading.extra.join(", ")}</p>}
-            </Card>
+            </div>
             {preview([])}
         </div>
     );
 
     const code = (
-        <Card title={path} footer={issues.length > 0 ? notes(issues) : undefined}>
+        <div className={`${pane} flex-1`} data-pane>
             {files.length > 1 && <Tabs label="Files" value={path} onChange={setPath} tabs={files.map((file) => ({ id: file, label: file.split("/").slice(2).join("/") || file }))} />}
-            <CodeEditor path={path} value={texts[path] ?? ""} onChange={(next) => setTexts((all) => ({ ...all, [path]: next }))} onSave={() => void save()} />
-        </Card>
+            <CodeEditor fill path={path} value={texts[path] ?? ""} onChange={(next) => setTexts((all) => ({ ...all, [path]: next }))} onSave={() => void save()} />
+            {notes(issues)}
+        </div>
     );
 
     return (
@@ -383,7 +369,7 @@ export function Editor({
                 </>
             }
         >
-            <TabPanel id="editor-mode" value={active} className="flex min-h-0 flex-1 flex-col px-4 pt-2 pb-4">
+            <TabPanel id="editor-mode" value={active} className="flex min-h-0 flex-1 flex-col">
                 <div ref={grid} className="flex min-h-0 flex-1 flex-col">
                     {active === "guide" && guide}
                     {active === "form" && form}
