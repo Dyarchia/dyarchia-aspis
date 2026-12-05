@@ -111,10 +111,48 @@ export function Select({
 
 /*
  * A two-way choice where off has a name of its own (Dark and Light) shows that name before the track; the switch is
- * still named by its on side, which is what checked means to a screen reader.
+ * still named by its on side, which is what checked means to a screen reader. Stacked, it is laid out as a field
+ * among fields: the label on the label line and the track, with On or Off, on the control line over the same
+ * underline, so a grid of fields keeps one baseline.
  */
-export function Switch({ checked, onChange, label, off, hint }: { checked: boolean; onChange: (checked: boolean) => void; label: string; off?: string; hint?: string }) {
+export function Switch({
+    checked,
+    onChange,
+    label,
+    off,
+    hint,
+    stacked,
+}: { checked: boolean; onChange: (checked: boolean) => void; label: string; off?: string; hint?: string; stacked?: boolean }) {
     const id = useId();
+    if (stacked)
+        return (
+            <div className="aspis-field">
+                <label className="aspis-field__label" htmlFor={`${id}-track`}>
+                    {label}
+                </label>
+                <div className="aspis-field__control" data-kind="switch">
+                    <button
+                        id={`${id}-track`}
+                        type="button"
+                        role="switch"
+                        aria-checked={checked}
+                        aria-describedby={hint ? `${id}-hint` : undefined}
+                        className="aspis-switch__track"
+                        onClick={() => onChange(!checked)}
+                    >
+                        <span className="aspis-switch__thumb" />
+                    </button>
+                    <span className="aspis-switch__state" aria-hidden="true">
+                        {checked ? "On" : "Off"}
+                    </span>
+                </div>
+                {hint && (
+                    <p id={`${id}-hint`} className="aspis-field__hint">
+                        {hint}
+                    </p>
+                )}
+            </div>
+        );
     return (
         <div className="aspis-field">
             <label className="aspis-switch">

@@ -48,7 +48,7 @@ export function FieldControl({ field, value, explain, issue, onCommit }: { field
     };
 
     let control;
-    if (field.control === "toggle") control = <Switch label={field.label} hint={hint} checked={value === true} onChange={(checked) => onCommit(checked || undefined)} />;
+    if (field.control === "toggle") control = <Switch stacked label={field.label} hint={hint} checked={value === true} onChange={(checked) => onCommit(checked || undefined)} />;
     else if (field.control === "select")
         control = (
             <Select
