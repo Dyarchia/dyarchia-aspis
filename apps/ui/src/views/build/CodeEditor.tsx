@@ -81,12 +81,33 @@ export function CodeEditor({
     const hint = useId();
     const view = useRef<EditorView>(undefined);
     const lights = useRef(new Compartment());
-    const latest = useRef({ onChange, onSave });
-    latest.current = { onChange, onSave };
+    const latest = useRef({ onChange, onSave, value, lit });
+    latest.current = { onChange, onSave, value, lit };
     const editable = onChange !== undefined;
 
+    /*
+     * The editor is made once the mono font has loaded, as the terminal is: lines measured on a fallback font leave
+     * the line numbers on the old heights once the real font draws them.
+     */
     useEffect(() => {
-        const editor = new EditorView({
+        let editor: EditorView | undefined;
+        let cancelled = false;
+        const mono = getComputedStyle(host.current!).getPropertyValue("--font-mono");
+        void document.fonts.load(`13px ${mono}`).finally(() => {
+            if (cancelled) return;
+            const { value, lit } = latest.current;
+            editor = make(value, lit);
+            view.current = editor;
+        });
+        return () => {
+            cancelled = true;
+            editor?.destroy();
+            view.current = undefined;
+        };
+    }, [path, editable]);
+
+    const make = (value: string, lit: readonly number[]) =>
+        new EditorView({
             parent: host.current!,
             state: EditorState.create({
                 doc: value,
@@ -115,9 +136,6 @@ export function CodeEditor({
                 ],
             }),
         });
-        view.current = editor;
-        return () => editor.destroy();
-    }, [path, editable]);
 
     useEffect(() => {
         const editor = view.current;

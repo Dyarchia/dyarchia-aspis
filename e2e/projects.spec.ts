@@ -76,6 +76,46 @@ test("the terminal grid fits inside its pane", async ({ page }) => {
     }
 });
 
+/*
+ * The clipboard behaves as in Windows Terminal: Ctrl V pastes a command that the shell then runs, Ctrl C over a
+ * selection copies it instead of interrupting, and a right click with nothing selected pastes instead of opening the
+ * engine's text menu.
+ */
+test("the terminal copies and pastes like Windows Terminal", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openProjects(page);
+    await sidebar(page).getByRole("button", { name: "New session in acme-crm" }).click({ force: true });
+    const terminal = page.locator(".aspis-terminal .xterm-screen");
+    await expect(terminal).toBeVisible();
+    const clipboard = (text?: string) => page.evaluate((value) => (value === undefined ? navigator.clipboard.readText() : navigator.clipboard.writeText(value).then(() => value)), text);
+    const ran = async (name: string) => {
+        const proof = join(folder(), name);
+        await expect.poll(() => existsSync(proof) && readFileSync(proof, "utf8"), { timeout: 20_000 }).toContain("acme-crm");
+        rmSync(proof, { force: true });
+    };
+
+    await terminal.click();
+    await clipboard("pwd > pasted.txt");
+    await page.keyboard.press("Control+v");
+    await page.keyboard.press("Enter");
+    await ran("pasted.txt");
+
+    await clipboard("");
+    const box = (await terminal.boundingBox())!;
+    await page.mouse.move(box.x + 2, box.y + 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 2, box.y + 60, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.press("Control+c");
+    await expect.poll(() => clipboard()).toContain("pasted.txt");
+
+    await clipboard("pwd > right.txt");
+    await terminal.click({ button: "right" });
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Enter");
+    await ran("right.txt");
+});
+
 test("Settings offers the consoles this machine has", async ({ page }) => {
     await openProjects(page);
     await page.keyboard.press("s");

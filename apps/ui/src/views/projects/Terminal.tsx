@@ -67,6 +67,11 @@ const theme = () => (document.documentElement.dataset.theme === "light" ? "light
  * on the real font, and draws through WebGL, which paints box and block characters itself and keeps every line on
  * the cell grid; without WebGL the DOM renderer takes over. Leaving the view only detaches: the shell keeps running
  * and the server replays what it printed when the session is shown again.
+ *
+ * The clipboard works as in Windows Terminal: Ctrl C copies when there is a selection and interrupts when there is
+ * none, Ctrl Shift C always copies, Ctrl V and Ctrl Shift V are left to the browser so its paste event reaches xterm
+ * (which wraps it for TUIs that ask for bracketed paste), and a right click copies the selection or else pastes,
+ * instead of opening the engine's text menu.
  */
 export function Terminal({ conn, id, label }: { conn: Connection; id: string; label: string }) {
     const host = useRef<HTMLDivElement>(null);
@@ -102,6 +107,30 @@ export function Terminal({ conn, id, label }: { conn: Connection; id: string; la
             terminal.loadAddon(webgl);
         } catch {}
         terminal.textarea?.setAttribute("aria-label", label);
+        const copy = () => {
+            void navigator.clipboard.writeText(terminal.getSelection());
+            terminal.clearSelection();
+        };
+        const paste = async () => terminal.paste(await navigator.clipboard.readText());
+        terminal.attachCustomKeyEventHandler((event) => {
+            if (!event.ctrlKey || event.altKey || event.metaKey) return true;
+            const key = event.key.toLowerCase();
+            if (key === "c" && (event.shiftKey || terminal.hasSelection())) {
+                if (event.type === "keydown") {
+                    event.preventDefault();
+                    if (terminal.hasSelection()) copy();
+                }
+                return false;
+            }
+            return key !== "v";
+        });
+        const menu = (event: MouseEvent) => {
+            event.preventDefault();
+            if (terminal.hasSelection()) copy();
+            else void paste();
+        };
+        const element = host.current!;
+        element.addEventListener("contextmenu", menu);
 
         const socket = new WebSocket(`${conn.base.replace(/^http/, "ws")}/terminals/${id}/ws?token=${encodeURIComponent(conn.token)}`);
         socket.binaryType = "arraybuffer";
@@ -127,6 +156,7 @@ export function Terminal({ conn, id, label }: { conn: Connection; id: string; la
             resized.dispose();
             sized.disconnect();
             themed.disconnect();
+            element.removeEventListener("contextmenu", menu);
             terminal.dispose();
         };
     };
